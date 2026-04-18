@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Brew & Byte - Pro POS v3.0</title>
+    <style>
+        :root {
+            --primary: #3E2723; --secondary: #D7CCC8; --accent: #FF6F00; 
+            --bg: #F5F5F6; --text-dark: #212121; --text-light: #FFFFFF;
+            --danger: #D32F2F; --success: #388E3C;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
+        body { background-color: var(--bg); color: var(--text-dark); height: 100vh; overflow: hidden; }
+
+        /* Login Overlay */
+        #login-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: var(--primary); display: flex; justify-content: center;
+            align-items: center; z-index: 1000;
+        }
+        .login-box {
+            background: white; padding: 40px; border-radius: 12px;
+            text-align: center; width: 350px; box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+        }
+        .login-input { width: 100%; padding: 12px; margin: 15px 0; border: 2px solid #ddd; border-radius: 6px; font-size: 1.1rem; }
+        .login-btn { width: 100%; padding: 12px; background: var(--accent); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; }
+
+        /* Main App Layout */
+        #app-content { display: none; flex-direction: column; height: 100vh; }
+        header { background-color: var(--primary); color: white; padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; }
+
+        .main-container { display: flex; flex: 1; overflow: hidden; }
+        .sidebar { width: 70px; background: #2D1D1A; display: flex; flex-direction: column; align-items: center; padding-top: 20px; gap: 25px; }
+        .tab-icon { cursor: pointer; font-size: 1.8rem; opacity: 0.5; transition: 0.3s; filter: grayscale(1); }
+        .tab-icon.active { opacity: 1; filter: grayscale(0); }
+
+        .view-section { flex: 1; display: none; padding: 25px; overflow-y: auto; gap: 20px; }
+        .view-section.active { display: flex; }
+
+        /* POS Styles */
+        .menu-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 15px; flex: 1; align-content: start; }
+        .menu-item { background: white; padding: 20px; border-radius: 10px; text-align: center; cursor: pointer; box-shadow: 0 4px 6px rgba(0,0,0,0.05); border: 2px solid transparent; transition: 0.2s; }
+        .menu-item:hover { border-color: var(--accent); transform: translateY(-2px); }
+        .cart-panel { width: 380px; background: white; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; box-shadow: -5px 0 15px rgba(0,0,0,0.05); }
+        .cart-items { flex: 1; overflow-y: auto; margin: 15px 0; border-top: 1px solid #eee; padding-top: 10px; }
+
+        /* Admin Management Styles */
+        .admin-flex { display: flex; gap: 30px; flex-wrap: wrap; }
+        .mgmt-card { background: white; padding: 25px; border-radius: 12px; flex: 1; min-width: 400px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; margin-bottom: 5px; font-weight: bold; font-size: 0.9rem; }
+        .form-group input, .form-group select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 4px; }
+        
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; background: white; }
+        th { background: #f8f9fa; padding: 12px; text-align: left; border-bottom: 2px solid #dee2e6; }
+        td { padding: 12px; border-bottom: 1px solid #eee; }
+        .btn-del { background: var(--danger); color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; font-size: 0.8rem; }
+        .btn-add { background: var(--success); color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; width: 100%; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div id="login-overlay">
+        <div class="login-box">
+            <h1 style="color: var(--primary);">☕ Brew & Byte</h1>
+            <input type="password" id="pass-input" class="login-input" placeholder="Enter Access Code">
+            <button class="login-btn" onclick="checkLogin()">Login</button>
+        </div>
+    </div>
+
+    <div id="app-content">
+        <header>
+            <div style="display: flex; align-items: center; gap: 15px;">
+                <span id="role-badge" style="background: var(--accent); padding: 4px 10px; border-radius: 20px; font-size: 0.7rem; font-weight: bold;">STAFF</span>
+                <h2 id="header-title">POS Terminal</h2>
+            </div>
+            <button onclick="logout()" style="background: none; border: 1px solid #fff; color: white; padding: 5px 15px; border-radius: 4px; cursor: pointer;">Exit</button>
+        </header>
+
+        <div class="main-container">
+            <nav class="sidebar">
+                <div class="tab-icon active" id="tab-pos" onclick="switchTab('pos')">🛒</div>
+                <div class="tab-icon" id="tab-admin" style="display: none;" onclick="switchTab('admin')">⚙️</div>
+            </nav>
+
+            <section id="view-pos" class="view-section active">
+                <div class="menu-grid" id="menu-grid"></div>
+                <div class="cart-panel">
+                    <h3>Current Order</h3>
+                    <div class="cart-items" id="cart-items"></div>
+                    <div style="font-size: 1.4rem; font-weight: bold; border-top: 2px solid #eee; padding-top: 15px; display: flex; justify-content: space-between;">
+                        <span>Total:</span><span id="total-display">$0.00</span>
+                    </div>
+                    <button class="login-btn" style="background: var(--success); margin-top: 20px;" onclick="handleCheckout()">Charge Order</button>
+                </div>
+            </section>
+
+            <section id="view-admin" class="view-section">
+                <div style="width: 100%;">
+                    <h1>Management Dashboard</h1>
+                    <div class="admin-flex">
+                        <div class="mgmt-card">
+                            <h3>Add New Product</h3>
+                            <div class="form-group">
+                                <label>Product Name</label>
+                                <input type="text" id="new-name" placeholder="e.g. Hot Cocoa">
+                            </div>
+                            <div class="form-group">
+                                <label>Price ($)</label>
+                                <input type="number" id="new-price" step="0.01" placeholder="4.50">
+                            </div>
+                            <div class="form-group">
+                                <label>Icon (Emoji)</label>
+                                <input type="text" id="new-icon" placeholder="🍫">
+                            </div>
+                            <button class="btn-add" onclick="addNewItem()">Add to Menu</button>
+                        </div>
+
+                        <div class="mgmt-card">
+                            <h3>Active Menu Items</h3>
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Item</th>
+                                        <th>Price</th>
+                                        <th>Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="inventory-table-body"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="mgmt-card" style="margin-top: 30px;">
+                        <h3>Recent Transactions</h3>
+                        <table id="sales-log">
+                            <thead>
+                                <tr><th>Date</th><th>Order</th><th>Total</th></tr>
+                            </thead>
+                            <tbody id="sales-table-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <script>
+        const STAFF_PASS = "1234";
+        const ADMIN_PASS = "admin1234";
+        const SCRIPT_URL = "YOUR_APPS_SCRIPT_URL_HERE";
+
+        // Initial Menu Data if local storage is empty
+        const defaultMenu = [
+            { id: 1, name: 'Latte', price: 4.50, icon: '☕' },
+            { id: 2, name: 'Espresso', price: 2.50, icon: '☕' },
+            { id: 3, name: 'Muffin', price: 3.25, icon: '🧁' }
+        ];
+
+        let menu = JSON.parse(localStorage.getItem('coffee_menu')) || defaultMenu;
+        let cart = [];
+
+        // 1. AUTHENTICATION
+        function checkLogin() {
+            const pass = document.getElementById('pass-input').value;
+            if (pass === ADMIN_PASS) {
+                initApp('ADMIN');
+            } else if (pass === STAFF_PASS) {
+                initApp('STAFF');
+            } else {
+                alert("Incorrect Password");
+            }
+        }
+
+        function initApp(role) {
+            document.getElementById('login-overlay').style.display = 'none';
+            document.getElementById('app-content').style.display = 'flex';
+            document.getElementById('role-badge').innerText = role;
+            document.getElementById('tab-admin').style.display = role === 'ADMIN' ? 'block' : 'none';
+            renderPOSMenu();
+            renderInventory();
+            renderSalesTable();
+        }
+
+        function logout() { location.reload(); }
+
+        // 2. MENU MANAGEMENT (ADMIN ONLY)
+        function addNewItem() {
+            const name = document.getElementById('new-name').value;
+            const price = parseFloat(document.getElementById('new-price').value);
+            const icon = document.getElementById('new-icon').value || '☕';
+
+            if (!name || isNaN(price)) return alert("Please fill all fields");
+
+            const newItem = { id: Date.now(), name, price, icon };
+            menu.push(newItem);
+            saveMenu();
+            renderPOSMenu();
+            renderInventory();
+            
+            // Clear inputs
+            document.getElementById('new-name').value = '';
+            document.getElementById('new-price').value = '';
+            document.getElementById('new-icon').value = '';
+        }
+
+        function deleteItem(id) {
+            if (confirm("Remove this item from menu?")) {
+                menu = menu.filter(item => item.id !== id);
+                saveMenu();
+                renderPOSMenu();
+                renderInventory();
+            }
+        }
+
+        function saveMenu() {
+            localStorage.setItem('coffee_menu', JSON.stringify(menu));
+        }
+
+        // 3. UI RENDERING
+        function renderPOSMenu() {
+            const grid = document.getElementById('menu-grid');
+            grid.innerHTML = menu.map(item => `
+                <div class="menu-item" onclick="addToCart(${item.id})">
+                    <div style="font-size: 2rem;">${item.icon}</div>
+                    <strong>${item.name}</strong><br>
+                    <span style="color: var(--success); font-weight:bold;">$${item.price.toFixed(2)}</span>
+                </div>
+            `).join('');
+        }
+
+        function renderInventory() {
+            const tbody = document.getElementById('inventory-table-body');
+            tbody.innerHTML = menu.map(item => `
+                <tr>
+                    <td>${item.icon} ${item.name}</td>
+                    <td>$${item.price.toFixed(2)}</td>
+                    <td><button class="btn-del" onclick="deleteItem(${item.id})">Delete</button></td>
+                </tr>
+            `).join('');
+        }
+
+        function switchTab(tab) {
+            document.querySelectorAll('.view-section, .tab-icon').forEach(el => el.classList.remove('active'));
+            document.getElementById('view-' + tab).classList.add('active');
+            document.getElementById('tab-' + tab).classList.add('active');
+            document.getElementById('header-title').innerText = tab === 'pos' ? 'POS Terminal' : 'Admin Management';
+        }
+
+        // 4. TRANSACTION LOGIC
+        function addToCart(id) {
+            const item = menu.find(i => i.id === id);
+            const inCart = cart.find(i => i.id === id);
+            if (inCart) inCart.qty++;
+            else cart.push({...item, qty: 1});
+            updateCartUI();
+        }
+
+        function updateCartUI() {
+            const container = document.getElementById('cart-items');
+            let total = 0;
+            container.innerHTML = cart.map(item => {
+                total += item.price * item.qty;
+                return `<div style="display:flex; justify-content:space-between; margin-bottom:10px;">
+                    <span>${item.qty}x ${item.name}</span>
+                    <strong>$${(item.price * item.qty).toFixed(2)}</strong>
+                </div>`;
+            }).join('');
+            document.getElementById('total-display').innerText = `$${total.toFixed(2)}`;
+        }
+
+        async function handleCheckout() {
+            if (cart.length === 0) return;
+            
+            const orderData = {
+                date: new Date().toLocaleDateString(),
+                order: cart.map(i => `${i.qty}x ${i.name}`).join(', '),
+                total: document.getElementById('total-display').innerText
+            };
+
+            // Save locally
+            const history = JSON.parse(localStorage.getItem('coffee_sales') || '[]');
+            history.push(orderData);
+            localStorage.setItem('coffee_sales', JSON.stringify(history));
+
+            // Sync to Google
+            fetch(SCRIPT_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify(orderData) });
+
+            alert("Order Processed Successfully");
+            cart = [];
+            updateCartUI();
+            renderSalesTable();
+        }
+
+        function renderSalesTable() {
+            const history = JSON.parse(localStorage.getItem('coffee_sales') || '[]');
+            document.getElementById('sales-table-body').innerHTML = history.reverse().slice(0,10).map(s => `
+                <tr><td>${s.date}</td><td>${s.order}</td><td>${s.total}</td></tr>
+            `).join('');
+        }
+
+    </script>
+</body>
+</html>
